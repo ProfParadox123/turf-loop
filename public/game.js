@@ -18,7 +18,7 @@ function spawn(g,p){
   for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)g.own[(y+j)*N+x+i]=p.id;
   Object.assign(p,{x,y,dir:rnd(4),want:null,alive:true,wait:0,out:0});
 }
-function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium'};g.p.push(p);spawn(g,p);return p}
+function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium',kills:0};g.p.push(p);spawn(g,p);return p}
 function steer(p,d){if(D[d]&&(d+2)%4!==p.dir)p.want=d}
 
 // Keep only the largest 4-connected block of a player's land; stray pieces become neutral.
@@ -40,7 +40,8 @@ function whole(g,id){
 
 function kill(g,p,by){
   if(!p.alive)return;p.alive=false;p.wait=15;
-  g.ev.push({v:p.id,by:by&&by!==p?by.id:0});            // kill event -> client plays sound
+  g.ev.push({v:p.id,by:by&&by!==p?by.id:0});
+  if(by&&by!==p)by.kills++;
   const taker=by&&by!==p&&by.alive?by:null,mine=new Uint8Array(N*N);
   for(let c=0;c<N*N;c++){if(g.own[c]===p.id){g.own[c]=0;mine[c]=1}if(g.trail[c]===p.id)g.trail[c]=0}
   if(!taker)return;
@@ -58,7 +59,7 @@ function capture(g,p){
   for(let i=0;i<N;i++){push(i);push(N*(N-1)+i);push(i*N);push(i*N+N-1)}
   while(q.length){const c=q.pop(),x=c%N,y=c/N|0;for(const[a,b]of D)if(inb(x+a,y+b))push((y+b)*N+x+a)}
   for(let c=0;c<N*N;c++)if(!seen[c])g.own[c]=id;
-  for(const o of g.p)whole(g,o.id);                      // enemies cut in two keep their biggest piece
+  for(const o of g.p)whole(g,o.id);
 }
 function path(g,p,goal){
   const s=p.y*N+p.x,seen=new Uint8Array(N*N),q=[[s,-1,0]];seen[s]=1;
@@ -109,7 +110,7 @@ function tick(g){
 function view(g){
   const cnt=count(g);
   return{own:g.own.join(''),trail:g.trail.join(''),ticks:g.ticks,over:g.over,reason:g.reason,ev:g.ev,
-    p:g.p.map(({id,name,x,y,alive})=>({id,name,x,y,alive,pct:Math.floor(1000*cnt[id]/(N*N))/10}))}
+    p:g.p.map(({id,name,x,y,alive,kills})=>({id,name,x,y,alive,kills,pct:Math.floor(1000*cnt[id]/(N*N))/10}))}
 }
 const api={N,create,add,steer,tick,view};
 typeof module!=='undefined'?module.exports=api:root.Turf=api;
