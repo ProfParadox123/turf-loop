@@ -2,7 +2,7 @@
 const N=60,D=[[1,0],[0,1],[-1,0],[0,-1]];
 const LV={easy:{len:4,err:.15,see:0,hunt:0},medium:{len:7,err:.04,see:4,hunt:6},hard:{len:11,err:0,see:8,hunt:12}};
 const inb=(x,y)=>x>=0&&y>=0&&x<N&&y<N, rnd=n=>Math.random()*n|0;
-function create(){return{own:new Array(N*N).fill(0),trail:new Array(N*N).fill(0),p:[],ticks:1200}}
+function create(){return{own:new Array(N*N).fill(0),trail:new Array(N*N).fill(0),p:[],ticks:1200,over:false,reason:'',ev:[]}}
 function spawn(g,p){
   const free=[],far=[];
   for(let y=3;y<N-3;y++)for(let x=3;x<N-3;x++){
@@ -20,9 +20,36 @@ function spawn(g,p){
 }
 function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium'};g.p.push(p);spawn(g,p);return p}
 function steer(p,d){if(D[d]&&(d+2)%4!==p.dir)p.want=d}
+
+// Keep only the largest 4-connected block of a player's land; stray pieces become neutral.
+function whole(g,id){
+  const comp=new Int32Array(N*N).fill(-1),sizes=[];
+  for(let s=0;s<N*N;s++){
+    if(g.own[s]!==id||comp[s]>=0)continue;
+    const k=sizes.length,q=[s];comp[s]=k;let n=0;
+    while(q.length){
+      const c=q.pop(),x=c%N,y=c/N|0;n++;
+      for(const[a,b]of D){const X=x+a,Y=y+b;if(!inb(X,Y))continue;const m=Y*N+X;if(g.own[m]===id&&comp[m]<0){comp[m]=k;q.push(m)}}
+    }
+    sizes.push(n);
+  }
+  if(sizes.length<2)return;
+  const best=sizes.indexOf(Math.max(...sizes));
+  for(let c=0;c<N*N;c++)if(g.own[c]===id&&comp[c]!==best)g.own[c]=0;
+}
+
 function kill(g,p,by){
   if(!p.alive)return;p.alive=false;p.wait=15;
-  for(let c=0;c<N*N;c++){if(g.own[c]===p.id)g.own[c]=by&&by!==p&&by.alive?by.id:0;if(g.trail[c]===p.id)g.trail[c]=0}
+  g.ev.push({v:p.id,by:by&&by!==p?by.id:0});            // kill event -> client plays sound
+  const taker=by&&by!==p&&by.alive?by:null,mine=new Uint8Array(N*N);
+  for(let c=0;c<N*N;c++){if(g.own[c]===p.id){g.own[c]=0;mine[c]=1}if(g.trail[c]===p.id)g.trail[c]=0}
+  if(!taker)return;
+  // killer only absorbs dead player's land that touches the killer's own land (stays one piece)
+  const q=[];for(let c=0;c<N*N;c++)if(g.own[c]===taker.id)q.push(c);
+  while(q.length){
+    const c=q.pop(),x=c%N,y=c/N|0;
+    for(const[a,b]of D){const X=x+a,Y=y+b;if(!inb(X,Y))continue;const m=Y*N+X;if(mine[m]){mine[m]=0;g.own[m]=taker.id;q.push(m)}}
+  }
 }
 function capture(g,p){
   const id=p.id,seen=new Uint8Array(N*N),q=[];
@@ -31,6 +58,7 @@ function capture(g,p){
   for(let i=0;i<N;i++){push(i);push(N*(N-1)+i);push(i*N);push(i*N+N-1)}
   while(q.length){const c=q.pop(),x=c%N,y=c/N|0;for(const[a,b]of D)if(inb(x+a,y+b))push((y+b)*N+x+a)}
   for(let c=0;c<N*N;c++)if(!seen[c])g.own[c]=id;
+  for(const o of g.p)whole(g,o.id);                      // enemies cut in two keep their biggest piece
 }
 function path(g,p,goal){
   const s=p.y*N+p.x,seen=new Uint8Array(N*N),q=[[s,-1,0]];seen[s]=1;
@@ -55,8 +83,10 @@ function think(g,p){
   if(!ok(d))d=[0,1,2,3].find(ok)??d;
   p.want=d;
 }
+function count(g){const s={};for(const p of g.p)s[p.id]=0;for(const o of g.own)if(o)s[o]++;return s}
 function tick(g){
-  if(g.ticks<=0)return;g.ticks--;
+  if(g.over)return;
+  g.ev=[];g.ticks--;
   for(const p of g.p){
     if(!p.alive){if(--p.wait<=0)spawn(g,p);continue}
     if(p.bot)think(g,p);
@@ -72,8 +102,15 @@ function tick(g){
     else if(g.trail.includes(p.id))capture(g,p);
   }
   for(const p of g.p)if(p.alive&&!g.own.includes(p.id))kill(g,p);
+  const cnt=count(g);
+  if(g.p.some(p=>cnt[p.id]===N*N)){g.over=true;g.reason='full'}
+  else if(g.ticks<=0){g.over=true;g.reason='time'}
 }
-function view(g){return{own:g.own.join(''),trail:g.trail.join(''),ticks:g.ticks,p:g.p.map(({id,name,x,y,alive})=>({id,name,x,y,alive}))}}
+function view(g){
+  const cnt=count(g);
+  return{own:g.own.join(''),trail:g.trail.join(''),ticks:g.ticks,over:g.over,reason:g.reason,ev:g.ev,
+    p:g.p.map(({id,name,x,y,alive})=>({id,name,x,y,alive,pct:Math.floor(1000*cnt[id]/(N*N))/10}))}
+}
 const api={N,create,add,steer,tick,view};
 typeof module!=='undefined'?module.exports=api:root.Turf=api;
 })(this);
