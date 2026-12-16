@@ -24,15 +24,32 @@ const $=id=>document.getElementById(id),col=['','#ef476f','#ffd166','#06d6a0','#
 let me=1,sess,es,timer,local;
 const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j});
 function show(){$('menu').style.display='none';$('game').style.display='block'}
+let ac,ended=false;
+const unlock=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()};
+addEventListener('pointerdown',unlock);addEventListener('keydown',unlock);
+function boom(){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();
+  o.type='sawtooth';o.frequency.setValueAtTime(420,t);o.frequency.exponentialRampToValueAtTime(60,t+.25);
+  g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);
+  o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.3)}
+const esc=t=>String(t).replace(/[<>&]/g,'');
+function showEnd(s){
+  const r=[...s.p].sort((a,b)=>b.pct-a.pct);
+  $('end').innerHTML='<h1>'+(s.reason==='full'?esc(r[0].name)+' took the whole map!':'Time up')+'</h1>'
+    +r.map((p,i)=>'<p style="color:'+col[p.id]+'">'+(i+1)+'. '+esc(p.name)+' — '+p.pct.toFixed(1)+'%</p>').join('')
+    +'<button onclick="location.reload()">Back to menu</button>';
+  $('end').style.display='flex';
+}
 function draw(s){
   const N=Turf.N,z=600/N;ctx.clearRect(0,0,600,600);
   for(let c=0;c<N*N;c++){const x=c%N*z,y=(c/N|0)*z,o=+s.own[c],t=+s.trail[c];
     if(o){ctx.fillStyle=col[o];ctx.fillRect(x,y,z,z)}
     if(t){ctx.fillStyle=col[t]+'88';ctx.fillRect(x,y,z,z)}}
   for(const p of s.p)if(p.alive){ctx.fillStyle=col[p.id];ctx.strokeStyle=p.id===me?'#fff':'#000';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x*z+z/2,p.y*z+z/2,z*.8,0,7);ctx.fill();ctx.stroke()}
-  $('score').textContent=s.p.map(p=>p.name+' '+(100*[...s.own].filter(v=>+v===p.id).length/(N*N)).toFixed(1)+'%').join('   ');
-  $('top').textContent=s.code&&!s.started?'Invite code: '+s.code+' ('+s.p.length+' joined)':s.ticks?'Time left: '+Math.ceil(s.ticks*.15)+' s':'Match over';
-  $('start').style.display=s.code&&!s.started&&me===1?'inline-block':'none';
+  $('score').textContent=s.p.map(p=>p.name+' '+p.pct.toFixed(1)+'%').join('   ');
+  $('top').textContent=s.code&&!s.started?'Invite code: '+s.code+' ('+s.p.length+' joined)':s.over?'Match over':'Time left: '+Math.ceil(s.ticks*.15)+' s';
+  if(s.ev&&s.ev.length)boom();
+  if(s.over&&!ended){ended=true;clearInterval(timer);if(es)es.close();showEnd(s)}
+    $('start').style.display=s.code&&!s.started&&me===1?'inline-block':'none';
 }
 $('solo').onclick=()=>{
   const g=Turf.create();me=1;Turf.add(g,$('name').value||'You',false);
