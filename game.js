@@ -1,0 +1,70 @@
+(function(root){
+const N=60,D=[[1,0],[0,1],[-1,0],[0,-1]];
+const LV={easy:{len:4,err:.15,see:0,hunt:0},medium:{len:7,err:.04,see:4,hunt:6},hard:{len:11,err:0,see:8,hunt:12}};
+const inb=(x,y)=>x>=0&&y>=0&&x<N&&y<N, rnd=n=>Math.random()*n|0;
+function create(){return{own:new Array(N*N).fill(0),trail:new Array(N*N).fill(0),p:[],ticks:1200}}
+function spawn(g,p){
+  let x,y,t=0;
+  do{x=3+rnd(N-6);y=3+rnd(N-6)}while(t++<200&&g.p.some(q=>q!==p&&q.alive&&Math.abs(q.x-x)+Math.abs(q.y-y)<14));
+  for(let j=-2;j<3;j++)for(let i=-2;i<3;i++){const c=(y+j)*N+x+i;if(!g.trail[c])g.own[c]=p.id}
+  Object.assign(p,{x,y,dir:rnd(4),want:null,alive:true,wait:0,out:0});
+}
+function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium'};g.p.push(p);spawn(g,p);return p}
+function steer(p,d){if(D[d]&&(d+2)%4!==p.dir)p.want=d}
+function kill(g,p){
+  if(!p.alive)return;p.alive=false;p.wait=15;
+  for(let c=0;c<N*N;c++){if(g.own[c]===p.id)g.own[c]=0;if(g.trail[c]===p.id)g.trail[c]=0}
+}
+function capture(g,p){
+  const id=p.id,seen=new Uint8Array(N*N),q=[];
+  for(let c=0;c<N*N;c++)if(g.trail[c]===id){g.own[c]=id;g.trail[c]=0}
+  const push=c=>{if(!seen[c]&&g.own[c]!==id){seen[c]=1;q.push(c)}};
+  for(let i=0;i<N;i++){push(i);push(N*(N-1)+i);push(i*N);push(i*N+N-1)}
+  while(q.length){const c=q.pop(),x=c%N,y=c/N|0;for(const[a,b]of D)if(inb(x+a,y+b))push((y+b)*N+x+a)}
+  for(let c=0;c<N*N;c++)if(!seen[c])g.own[c]=id;
+}
+function path(g,p,goal){
+  const s=p.y*N+p.x,seen=new Uint8Array(N*N),q=[[s,-1,0]];seen[s]=1;
+  for(let h=0;h<q.length;h++){const[c,first,n]=q[h],x=c%N,y=c/N|0;
+    for(let d=0;d<4;d++){if(first<0&&d===(p.dir+2)%4)continue;
+      const X=x+D[d][0],Y=y+D[d][1],k=Y*N+X;
+      if(!inb(X,Y)||seen[k]||g.trail[k]===p.id)continue;seen[k]=1;
+      const f=first<0?d:first;if(goal(k))return{dir:f,dist:n+1};q.push([k,f,n+1])}}
+}
+function think(g,p){
+  const L=LV[p.diff],c=p.y*N+p.x,home=g.own[c]===p.id;
+  p.out=home?0:p.out+1;
+  let d=p.dir;
+  const prey=L.hunt&&path(g,p,k=>g.trail[k]&&g.trail[k]!==p.id);
+  const danger=!home&&L.see&&g.p.some(q=>q!==p&&q.alive&&g.trail.some((t,k)=>t===p.id&&Math.abs(q.x-k%N)+Math.abs(q.y-(k/N|0))<=L.see));
+  if(prey&&prey.dist<=L.hunt&&!danger)d=prey.dir;
+  else if(!home&&(danger||p.out>L.len*2)){const r=path(g,p,k=>g.own[k]===p.id);if(r)d=r.dir}
+  else if(!home&&p.out%L.len===0){p.turn=p.turn||1;d=(p.dir+p.turn)%4}
+  else if(home){const r=path(g,p,k=>g.own[k]!==p.id);if(r)d=r.dir;p.turn=Math.random()<.5?1:3}
+  if(Math.random()<L.err)d=rnd(4);
+  const ok=e=>{const X=p.x+D[e][0],Y=p.y+D[e][1];return e!==(p.dir+2)%4&&inb(X,Y)&&g.trail[Y*N+X]!==p.id};
+  if(!ok(d))d=[0,1,2,3].find(ok)??d;
+  p.want=d;
+}
+function tick(g){
+  if(g.ticks<=0)return;g.ticks--;
+  for(const p of g.p){
+    if(!p.alive){if(--p.wait<=0)spawn(g,p);continue}
+    if(p.bot)think(g,p);
+    if(p.want!==null)p.dir=p.want;
+    const X=p.x+D[p.dir][0],Y=p.y+D[p.dir][1];
+    if(!inb(X,Y))continue;
+    p.x=X;p.y=Y;
+    const c=Y*N+X,t=g.trail[c];
+    if(t){kill(g,g.p[t-1]);if(t===p.id)continue}
+    for(const q of g.p)if(q!==p&&q.alive&&q.x===X&&q.y===Y){const v=g.own[c]===p.id?q:p;kill(g,v)}
+    if(!p.alive)continue;
+    if(g.own[c]!==p.id)g.trail[c]=p.id;
+    else if(g.trail.includes(p.id))capture(g,p);
+  }
+  for(const p of g.p)if(p.alive&&!g.own.includes(p.id))kill(g,p);
+}
+function view(g){return{own:g.own.join(''),trail:g.trail.join(''),ticks:g.ticks,p:g.p.map(({id,name,x,y,alive})=>({id,name,x,y,alive}))}}
+const api={N,create,add,steer,tick,view};
+typeof module!=='undefined'?module.exports=api:root.Turf=api;
+})(this);
