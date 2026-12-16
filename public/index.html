@@ -17,6 +17,7 @@ canvas{width:min(100vw,75vh);height:min(100vw,75vh);background:#1d5663}
 <input id="code" placeholder="Invite code" maxlength="6"><br><button id="join">Join room</button><p id="err"></p></div>
 <div id="game"><p id="top"></p><canvas id="c" width="600" height="600"></canvas><p id="score"></p>
 <button id="start">Start match</button><br><button id="quit">Leave match</button></div>
+<div id="end"></div>
 <script src="game.js"></script>
 <script>
 const $=id=>document.getElementById(id),col=['','#ef476f','#ffd166','#06d6a0','#4cc9f0','#b388ff','#ff9f1c'],ctx=$('c').getContext('2d');
