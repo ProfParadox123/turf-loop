@@ -4,16 +4,25 @@ const LV={easy:{len:4,err:.15,see:0,hunt:0},medium:{len:7,err:.04,see:4,hunt:6},
 const inb=(x,y)=>x>=0&&y>=0&&x<N&&y<N, rnd=n=>Math.random()*n|0;
 function create(){return{own:new Array(N*N).fill(0),trail:new Array(N*N).fill(0),p:[],ticks:1200}}
 function spawn(g,p){
-  let x,y,t=0;
-  do{x=3+rnd(N-6);y=3+rnd(N-6)}while(t++<200&&g.p.some(q=>q!==p&&q.alive&&Math.abs(q.x-x)+Math.abs(q.y-y)<14));
-  for(let j=-2;j<3;j++)for(let i=-2;i<3;i++){const c=(y+j)*N+x+i;if(!g.trail[c])g.own[c]=p.id}
+  const free=[],far=[];
+  for(let y=3;y<N-3;y++)for(let x=3;x<N-3;x++){
+    let ok=true;
+    for(let j=-2;j<3&&ok;j++)for(let i=-2;i<3&&ok;i++){const c=(y+j)*N+x+i;if(g.own[c]||g.trail[c])ok=false}
+    if(!ok||g.p.some(q=>q!==p&&q.alive&&Math.abs(q.x-x)<4&&Math.abs(q.y-y)<4))continue;
+    free.push([x,y]);
+    if(!g.p.some(q=>q!==p&&q.alive&&Math.abs(q.x-x)+Math.abs(q.y-y)<14))far.push([x,y]);
+  }
+  const list=far.length?far:free;
+  if(!list.length){p.alive=false;p.wait=5;return}
+  const[x,y]=list[rnd(list.length)];
+  for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)g.own[(y+j)*N+x+i]=p.id;
   Object.assign(p,{x,y,dir:rnd(4),want:null,alive:true,wait:0,out:0});
 }
 function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium'};g.p.push(p);spawn(g,p);return p}
 function steer(p,d){if(D[d]&&(d+2)%4!==p.dir)p.want=d}
-function kill(g,p){
+function kill(g,p,by){
   if(!p.alive)return;p.alive=false;p.wait=15;
-  for(let c=0;c<N*N;c++){if(g.own[c]===p.id)g.own[c]=0;if(g.trail[c]===p.id)g.trail[c]=0}
+  for(let c=0;c<N*N;c++){if(g.own[c]===p.id)g.own[c]=by&&by!==p&&by.alive?by.id:0;if(g.trail[c]===p.id)g.trail[c]=0}
 }
 function capture(g,p){
   const id=p.id,seen=new Uint8Array(N*N),q=[];
@@ -56,8 +65,8 @@ function tick(g){
     if(!inb(X,Y))continue;
     p.x=X;p.y=Y;
     const c=Y*N+X,t=g.trail[c];
-    if(t){kill(g,g.p[t-1]);if(t===p.id)continue}
-    for(const q of g.p)if(q!==p&&q.alive&&q.x===X&&q.y===Y){const v=g.own[c]===p.id?q:p;kill(g,v)}
+    if(t){kill(g,g.p[t-1],p);if(t===p.id)continue}
+    for(const q of g.p)if(q!==p&&q.alive&&q.x===X&&q.y===Y){const v=g.own[c]===p.id?q:p;kill(g,v,v===p?q:p)}
     if(!p.alive)continue;
     if(g.own[c]!==p.id)g.trail[c]=p.id;
     else if(g.trail.includes(p.id))capture(g,p);
