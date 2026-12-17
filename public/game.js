@@ -16,10 +16,10 @@ function spawn(g,p){
   if(!list.length){p.alive=false;p.wait=5;return}
   const[x,y]=list[rnd(list.length)];
   for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)g.own[(y+j)*N+x+i]=p.id;
-  Object.assign(p,{x,y,dir:rnd(4),want:null,alive:true,wait:0,out:0});
+  Object.assign(p,{x,y,dir:rnd(4),want:null,alive:true,wait:0,out:0,path:[y*N+x]});
 }
 function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium',kills:0,area:0};g.p.push(p);spawn(g,p);return p}
-function steer(p,d){if(Number.isInteger(d)&&D[d]&&(d+2)%4!==p.dir)p.want=d}
+function steer(p,d){if(Number.isInteger(d)&&D[d])p.want=d}
 
 // Keep only the largest 4-connected block of a player's land; stray pieces become neutral.
 function whole(g,id){
@@ -99,13 +99,17 @@ function tick(g){
     if(p.want!==null)p.dir=p.want;
     const X=p.x+D[p.dir][0],Y=p.y+D[p.dir][1];
     if(!inb(X,Y))continue;
+    const cur=p.y*N+p.x,c=Y*N+X;
+    // stepping back along your own trail erases it instead of killing you
+    const back=g.trail[cur]===p.id&&p.path[p.path.length-2]===c;
+    if(back){g.trail[cur]=0;p.path.pop()}
     p.x=X;p.y=Y;
-    const c=Y*N+X,t=g.trail[c];
+    const t=back&&g.trail[c]===p.id?0:g.trail[c];
     if(t){kill(g,g.p[t-1],p);if(t===p.id)continue}
     for(const q of g.p)if(q!==p&&q.alive&&q.x===X&&q.y===Y){const v=g.own[c]===p.id?q:p;kill(g,v,v===p?q:p)}
     if(!p.alive)continue;
-    if(g.own[c]!==p.id)g.trail[c]=p.id;
-    else if(g.trail.includes(p.id))capture(g,p);
+    if(g.own[c]!==p.id){g.trail[c]=p.id;if(!back)p.path.push(c)}
+    else{if(g.trail.includes(p.id))capture(g,p);p.path=[c]}
   }
   for(const p of g.p)if(p.alive&&!g.own.includes(p.id))kill(g,p);
   const cnt=count(g);
@@ -123,6 +127,9 @@ function view(g){
   return{own:g.own.join(''),trail:g.trail.join(''),ticks:g.ticks,over:g.over,reason:g.reason,ev:g.ev,
     p:g.p.map(({id,name,x,y,alive,kills,area})=>({id,name,x,y,alive,kills,area:pc(area),pct:pc(cnt[id]),score:sc[id]}))}
 }
+const api={N,create,add,steer,tick,view};
+typeof module!=='undefined'?module.exports=api:root.Turf=api;
+})(this);
 const api={N,create,add,steer,tick,view};
 typeof module!=='undefined'?module.exports=api:root.Turf=api;
 })(this);
