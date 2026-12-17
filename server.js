@@ -35,6 +35,8 @@ http.createServer((req,res)=>{
         if(waiting(r))return out(409,{error:'Not everyone is ready'});
         if([0,1,2,3,4,5].includes(m.bots))r.bots=m.bots; // host's choice in the waiting room
         if(['easy','medium','hard'].includes(m.diff))r.diff=m.diff;
+        if([1,2,3,5,10].includes(m.mins))r.g.ticks=m.mins*400; // 400 ticks of 150 ms = 1 min
+        r.born=Date.now(); // the 15 min room limit counts from the start of the match
         const h=r.g.p.length,n=Math.min(6-h,h<2?Math.max(1,r.bots):r.bots); // never above 6, never a match of 1
         for(let i=1;i<=n;i++)T.add(r.g,'Bot '+i,true,r.diff);
         r.started=true;
