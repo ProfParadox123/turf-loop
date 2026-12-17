@@ -102,10 +102,10 @@ function tick(g){
     const cur=p.y*N+p.x,c=Y*N+X;
     // stepping back along your own trail erases it instead of killing you
     const back=g.trail[cur]===p.id&&p.path[p.path.length-2]===c;
-    if(back){g.trail[cur]=0;p.path.pop()}
+    if(back){p.path.pop();if(!p.path.includes(cur))g.trail[cur]=0} // keep the cell if the trail crosses it
     p.x=X;p.y=Y;
     const t=back&&g.trail[c]===p.id?0:g.trail[c];
-    if(t){kill(g,g.p[t-1],p);if(t===p.id)continue}
+    if(t&&t!==p.id)kill(g,g.p[t-1],p); // your own trail is harmless
     for(const q of g.p)if(q!==p&&q.alive&&q.x===X&&q.y===Y){const v=g.own[c]===p.id?q:p;kill(g,v,v===p?q:p)}
     if(!p.alive)continue;
     if(g.own[c]!==p.id){g.trail[c]=p.id;if(!back)p.path.push(c)}
