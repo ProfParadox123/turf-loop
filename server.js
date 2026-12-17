@@ -23,6 +23,7 @@ http.createServer((req,res)=>{
     const p=r.keys[m.key];if(!p)return out(403,{error:'Not in this room'});
     if(u.pathname==='/start'&&p.id===1){
       if(!r.started){
+        if([0,1,2,3,4,5].includes(m.bots))r.bots=m.bots; // host's choice in the waiting room
         const h=r.g.p.length,n=Math.min(6-h,h<2?Math.max(1,r.bots):r.bots); // never above 6, never a match of 1
         for(let i=1;i<=n;i++)T.add(r.g,'Bot '+i,true,r.diff);
         r.started=true;
