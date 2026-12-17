@@ -7,10 +7,11 @@ http.createServer((req,res)=>{
   const u=new URL(req.url,'http://x'),out=(s,o)=>{res.writeHead(s,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
   if(req.method==='POST'){let b='';req.on('data',d=>{b+=d;if(b.length>1000)req.destroy()});req.on('end',()=>{
     let m;try{m=JSON.parse(b)}catch{return out(400,{error:'Bad request'})}
+    if(!m||typeof m!=='object')return out(400,{error:'Bad request'});
     if(u.pathname==='/create'){
       if(Object.keys(rooms).length>=50)return out(503,{error:'Server is full'});
       let code;do code=crypto.randomBytes(3).toString('hex').toUpperCase();while(rooms[code]);
-      const r=rooms[code]={code,g:T.create(),keys:{},subs:new Set(),started:false,diff:['easy','medium','hard'].includes(m.diff)?m.diff:'medium',born:Date.now()};
+      const r=rooms[code]={code,g:T.create(),keys:Object.create(null),subs:new Set(),started:false,diff:['easy','medium','hard'].includes(m.diff)?m.diff:'medium',born:Date.now()};
       return out(200,join(r,m.name));
     }
     const r=rooms[String(m.code).toUpperCase()];
