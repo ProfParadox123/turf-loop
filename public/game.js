@@ -18,7 +18,9 @@ function spawn(g,p){
   for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)g.own[(y+j)*N+x+i]=p.id;
   Object.assign(p,{x,y,dir:rnd(4),want:null,alive:true,wait:0,out:0,path:[y*N+x]});
 }
-function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium',kills:0,area:0};g.p.push(p);spawn(g,p);return p}
+// colours are 1-6 and unique: take the wanted one if free, else keep the old one or use the first free
+function paint(g,p,want){const free=c=>[1,2,3,4,5,6].includes(c)&&!g.p.some(q=>q!==p&&q.color===c);p.color=free(want)?want:p.color||[1,2,3,4,5,6].find(free)}
+function add(g,name,bot,diff,color){const p={id:g.p.length+1,name,bot,diff:diff||'medium',kills:0,area:0};g.p.push(p);paint(g,p,color);spawn(g,p);return p}
 function steer(p,d){if(Number.isInteger(d)&&D[d])p.want=d}
 
 // Keep only the largest 4-connected block of a player's land; stray pieces become neutral.
@@ -130,8 +132,11 @@ function scores(g,cnt){
 function view(g){
   const cnt=count(g),sc=scores(g,cnt),pc=n=>Math.floor(1000*n/(N*N))/10;
   return{own:g.own.join(''),trail:g.trail.join(''),ticks:g.ticks,over:g.over,reason:g.reason,ev:g.ev,
-    p:g.p.map(({id,name,x,y,alive,kills,area})=>({id,name,x,y,alive,kills,area:pc(area),pct:pc(cnt[id]),score:sc[id]}))}
+    p:g.p.map(({id,name,color,x,y,alive,kills,area})=>({id,name,color,x,y,alive,kills,area:pc(area),pct:pc(cnt[id]),score:sc[id]}))}
 }
+const api={N,create,add,paint,steer,tick,view};
+typeof module!=='undefined'?module.exports=api:root.Turf=api;
+})(this);
 const api={N,create,add,steer,tick,view};
 typeof module!=='undefined'?module.exports=api:root.Turf=api;
 })(this);
