@@ -18,8 +18,8 @@ function spawn(g,p){
   for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)g.own[(y+j)*N+x+i]=p.id;
   Object.assign(p,{x,y,dir:rnd(4),want:null,alive:true,wait:0,out:0});
 }
-function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium',kills:0};g.p.push(p);spawn(g,p);return p}
-function steer(p,d){if(D[d]&&(d+2)%4!==p.dir)p.want=d}
+function add(g,name,bot,diff){const p={id:g.p.length+1,name,bot,diff:diff||'medium',kills:0,area:0};g.p.push(p);spawn(g,p);return p}
+function steer(p,d){if(Number.isInteger(d)&&D[d]&&(d+2)%4!==p.dir)p.want=d}
 
 // Keep only the largest 4-connected block of a player's land; stray pieces become neutral.
 function whole(g,id){
@@ -38,12 +38,14 @@ function whole(g,id){
   for(let c=0;c<N*N;c++)if(g.own[c]===id&&comp[c]!==best)g.own[c]=0;
 }
 
-function kill(g,p,by){
+// lost = land the victim had, if it was already taken before this call
+function kill(g,p,by,lost){
   if(!p.alive)return;p.alive=false;p.wait=15;
   g.ev.push({v:p.id,by:by&&by!==p?by.id:0});
   if(by&&by!==p)by.kills++;
   const taker=by&&by!==p&&by.alive?by:null,mine=new Uint8Array(N*N);
   for(let c=0;c<N*N;c++){if(g.own[c]===p.id){g.own[c]=0;mine[c]=1}if(g.trail[c]===p.id)g.trail[c]=0}
+  if(by&&by!==p)by.area+=lost??mine.reduce((a,b)=>a+b,0);
   if(!taker)return;
   // killer only absorbs dead player's land that touches the killer's own land (stays one piece)
   const q=[];for(let c=0;c<N*N;c++)if(g.own[c]===taker.id)q.push(c);
@@ -53,13 +55,16 @@ function kill(g,p,by){
   }
 }
 function capture(g,p){
-  const id=p.id,seen=new Uint8Array(N*N),q=[];
+  const id=p.id,seen=new Uint8Array(N*N),q=[],before=count(g);
   for(let c=0;c<N*N;c++)if(g.trail[c]===id){g.own[c]=id;g.trail[c]=0}
   const push=c=>{if(!seen[c]&&g.own[c]!==id){seen[c]=1;q.push(c)}};
   for(let i=0;i<N;i++){push(i);push(N*(N-1)+i);push(i*N);push(i*N+N-1)}
   while(q.length){const c=q.pop(),x=c%N,y=c/N|0;for(const[a,b]of D)if(inb(x+a,y+b))push((y+b)*N+x+a)}
   for(let c=0;c<N*N;c++)if(!seen[c])g.own[c]=id;
   for(const o of g.p)whole(g,o.id);
+  // taking all of someone's land counts as a kill for the capturer
+  const after=count(g);
+  for(const o of g.p)if(o!==p&&o.alive&&before[o.id]&&!after[o.id])kill(g,o,p,before[o.id]);
 }
 function path(g,p,goal){
   const s=p.y*N+p.x,seen=new Uint8Array(N*N),q=[[s,-1,0]];seen[s]=1;
@@ -107,10 +112,16 @@ function tick(g){
   if(g.p.some(p=>cnt[p.id]===N*N)){g.over=true;g.reason='full'}
   else if(g.ticks<=0){g.over=true;g.reason='time'}
 }
+// 50% land, 25% kills, 25% area killed. Each is measured against the best player in that category.
+function scores(g,cnt){
+  const top=f=>Math.max(1,...g.p.map(f)),land=top(p=>cnt[p.id]),kills=top(p=>p.kills),area=top(p=>p.area),s={};
+  for(const p of g.p)s[p.id]=Math.round(10*(50*cnt[p.id]/land+25*p.kills/kills+25*p.area/area))/10;
+  return s;
+}
 function view(g){
-  const cnt=count(g);
+  const cnt=count(g),sc=scores(g,cnt),pc=n=>Math.floor(1000*n/(N*N))/10;
   return{own:g.own.join(''),trail:g.trail.join(''),ticks:g.ticks,over:g.over,reason:g.reason,ev:g.ev,
-    p:g.p.map(({id,name,x,y,alive,kills})=>({id,name,x,y,alive,kills,pct:Math.floor(1000*cnt[id]/(N*N))/10}))}
+    p:g.p.map(({id,name,x,y,alive,kills,area})=>({id,name,x,y,alive,kills,area:pc(area),pct:pc(cnt[id]),score:sc[id]}))}
 }
 const api={N,create,add,steer,tick,view};
 typeof module!=='undefined'?module.exports=api:root.Turf=api;
