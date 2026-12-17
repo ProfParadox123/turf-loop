@@ -129,6 +129,7 @@ function view(g){
 }
 const api={N,create,add,steer,tick,view};
 typeof module!=='undefined'?module.exports=api:root.Turf=api;
+})(this);
 })(this);d,steer,tick,view};
 typeof module!=='undefined'?module.exports=api:root.Turf=api;
 })(this);
