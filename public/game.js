@@ -116,10 +116,15 @@ function tick(g){
   if(g.p.some(p=>cnt[p.id]===N*N)){g.over=true;g.reason='full'}
   else if(g.ticks<=0){g.over=true;g.reason='time'}
 }
-// 50% land, 25% kills, 25% area killed. Each is measured against the best player in that category.
+// 100 points shared by all players. Weight: 50% land, 25% kills, 25% area killed.
 function scores(g,cnt){
   const top=f=>Math.max(1,...g.p.map(f)),land=top(p=>cnt[p.id]),kills=top(p=>p.kills),area=top(p=>p.area),s={};
-  for(const p of g.p)s[p.id]=Math.round(10*(50*cnt[p.id]/land+25*p.kills/kills+25*p.area/area))/10;
+  const raw=g.p.map(p=>50*cnt[p.id]/land+25*p.kills/kills+25*p.area/area),sum=raw.reduce((a,b)=>a+b,0)||1;
+  // work in tenths (1000 = 100.0); leftover tenths go to the largest remainders so the total is exact
+  const exact=raw.map(r=>1000*r/sum),t=exact.map(Math.floor),rem=i=>exact[i]-t[i];
+  const left=raw.some(r=>r)?1000-t.reduce((a,b)=>a+b,0):0;
+  [...t.keys()].sort((a,b)=>rem(b)-rem(a)).slice(0,left).forEach(i=>t[i]++);
+  g.p.forEach((p,i)=>s[p.id]=t[i]/10);
   return s;
 }
 function view(g){
