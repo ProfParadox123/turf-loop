@@ -20,20 +20,21 @@ canvas{width:min(100vw,75vh);height:min(100vw,75vh);background:#1d5663}
 </style>
 <div id="menu"><h1>Turf Loop</h1>
 <input id="name" placeholder="Your name" maxlength="12"><br>
-Your colour<div id="colors" class="sw"></div>
+Your colour (solo play)<div id="colors" class="sw"></div>
 <label>Bot difficulty<br><select id="diff"><option>easy</option><option selected>medium</option><option>hard</option></select></label><br>
 <label>Number of bots<br><select id="bots"><option value="0">0 (friends only)</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label><br>
 <button id="solo">Play with bots</button><br><button id="make">Create friends room</button><br>
 <input id="code" placeholder="Invite code" maxlength="6"><br><button id="join">Join room</button><p id="err"></p></div>
 <div id="game"><p id="top"></p><canvas id="c" width="600" height="600"></canvas><p id="score"></p>
 <div id="me"><input id="myName" placeholder="Your name" maxlength="12"><div id="myColors" class="sw"></div></div>
-<label id="lobby">Number of bots<br><select id="lobbyBots"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select><br></label>
-<button id="start">Start match</button><br><button id="quit">Leave match</button></div>
+<div id="lobby"><label>Bot difficulty<br><select id="lobbyDiff"><option>easy</option><option selected>medium</option><option>hard</option></select></label><br>
+<label>Number of bots<br><select id="lobbyBots"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label></div>
+<button id="ready">Ready</button><button id="start">Start match</button><br><button id="quit">Leave match</button></div>
 <div id="end"></div>
 <script src="game.js"></script>
 <script>
 const $=id=>document.getElementById(id),col=['','#ef476f','#ffd166','#06d6a0','#4cc9f0','#b388ff','#ff9f1c'],ctx=$('c').getContext('2d');
-let me=1,sess,es,timer,local,roomCode='',color=1;
+let me=1,sess,es,timer,local,roomCode='',color=1,isReady=false;
 function swatches(box,pick){for(let i=1;i<col.length;i++){const b=document.createElement('button');b.style.background=col[i];b.setAttribute('aria-label','Colour '+i);b.onclick=()=>pick(i);$(box).appendChild(b)}}
 function mark(box,sel,taken){[...$(box).children].forEach((b,i)=>{b.className=i+1===sel?'on':'';b.disabled=taken.includes(i+1)})}
 function pickColor(i){color=i;mark('colors',i,[])}
@@ -78,6 +79,13 @@ function draw(s){
   $('top').textContent=wait?'Invite code: '+s.code+' 📋 tap to copy ('+s.p.length+' joined)':s.over?'Match over':'Time left: '+Math.ceil(s.ticks*.15)+' s';
   $('lobby').style.display=wait&&me===1?'inline-block':'none';
   if(s.ev&&s.ev.length)boom();
+  if(wait){
+    $('score').innerHTML=s.p.map(p=>'<div style="color:'+C[p.id]+'">'+esc(p.name)+' — '+(p.id===1?'Host':p.gone?'Left':p.ready?'Ready ✓':'Choosing…')+'</div>').join('');
+    isReady=!!(mine&&mine.ready);
+    $('start').disabled=s.waiting;$('start').textContent=s.waiting?'Waiting for players…':'Start match';
+  }
+  $('ready').style.display=wait&&me!==1?'inline-block':'none';
+  $('ready').textContent=isReady?'Ready ✓ (tap to cancel)':'Ready';
   if(s.over&&!ended){ended=true;clearInterval(timer);if(es)es.close();showEnd(s)}
     $('start').style.display=s.code&&!s.started&&me===1?'inline-block':'none';
 }
@@ -88,12 +96,13 @@ $('solo').onclick=()=>{
   local=g;show();draw(Turf.view(g));timer=setInterval(()=>{Turf.tick(g);draw(Turf.view(g))},150);
 };
 async function online(u){
-  try{sess=await post(u,{name:$('name').value,color,diff:$('diff').value,bots:+$('bots').value,code:$('code').value});me=sess.id;$('myName').value=$('name').value;$('lobbyBots').value=$('bots').value;show();
+  try{sess=await post(u,{name:$('name').value,diff:$('diff').value,bots:+$('bots').value,code:$('code').value});me=sess.id;$('myName').value=$('name').value;$('lobbyBots').value=$('bots').value;$('lobbyDiff').value=$('diff').value;show();
     es=new EventSource('events?code='+sess.code+'&key='+sess.key);es.onmessage=e=>draw(JSON.parse(e.data));
   }catch(e){$('err').textContent=e.message||'Cannot reach the server'}
 }
 $('make').onclick=()=>online('create');$('join').onclick=()=>online('join');
-$('start').onclick=()=>post('start',{...sess,bots:+$('lobbyBots').value});
+$('ready').onclick=()=>post('profile',{...sess,ready:!isReady});
+$('start').onclick=()=>post('start',{...sess,bots:+$('lobbyBots').value,diff:$('lobbyDiff').value});
 $('top').onclick=async()=>{
   const code=roomCode;if(!code)return;
   let ok=true;
