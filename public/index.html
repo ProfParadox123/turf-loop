@@ -12,6 +12,8 @@ button{background:#ffd166;color:#123c46;font-weight:700}
 #score div{font-weight:700;margin:4px}
 canvas{width:min(100vw,75vh);height:min(100vw,75vh);background:#1d5663}
 #game{display:none}
+#top.copy{cursor:pointer;text-decoration:underline;font-weight:700}
+#lobby{display:none}
 </style>
 <div id="menu"><h1>Turf Loop</h1>
 <input id="name" placeholder="Your name" maxlength="12"><br>
@@ -20,12 +22,13 @@ canvas{width:min(100vw,75vh);height:min(100vw,75vh);background:#1d5663}
 <button id="solo">Play with bots</button><br><button id="make">Create friends room</button><br>
 <input id="code" placeholder="Invite code" maxlength="6"><br><button id="join">Join room</button><p id="err"></p></div>
 <div id="game"><p id="top"></p><canvas id="c" width="600" height="600"></canvas><p id="score"></p>
+<label id="lobby">Number of bots<br><select id="lobbyBots"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select><br></label>
 <button id="start">Start match</button><br><button id="quit">Leave match</button></div>
 <div id="end"></div>
 <script src="game.js"></script>
 <script>
 const $=id=>document.getElementById(id),col=['','#ef476f','#ffd166','#06d6a0','#4cc9f0','#b388ff','#ff9f1c'],ctx=$('c').getContext('2d');
-let me=1,sess,es,timer,local;
+let me=1,sess,es,timer,local,roomCode='';
 const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j});
 function show(){$('menu').style.display='none';$('game').style.display='block'}
 let ac,ended=false;
@@ -54,7 +57,11 @@ function draw(s){
   for(const p of s.p)if(p.alive){const w=ctx.measureText(p.name).width/2,x=Math.max(w+2,Math.min(598-w,p.x*z+z/2)),y=p.y<3?p.y*z+32:p.y*z-6;
     ctx.strokeText(p.name,x,y);ctx.fillStyle=col[p.id];ctx.fillText(p.name,x,y)}
   $('score').innerHTML=s.p.map(p=>'<div style="color:'+col[p.id]+'">'+esc(p.name)+': '+p.score.toFixed(1)+' pts ('+p.pct.toFixed(1)+'% land, '+p.kills+' kills, '+p.area.toFixed(1)+'% killed)</div>').join('');
-  $('top').textContent=s.code&&!s.started?'Invite code: '+s.code+' ('+s.p.length+' joined)':s.over?'Match over':'Time left: '+Math.ceil(s.ticks*.15)+' s';
+  const wait=s.code&&!s.started;
+  roomCode=wait?s.code:'';
+  $('top').className=wait?'copy':'';
+  $('top').textContent=wait?'Invite code: '+s.code+' 📋 tap to copy ('+s.p.length+' joined)':s.over?'Match over':'Time left: '+Math.ceil(s.ticks*.15)+' s';
+  $('lobby').style.display=wait&&me===1?'inline-block':'none';
   if(s.ev&&s.ev.length)boom();
   if(s.over&&!ended){ended=true;clearInterval(timer);if(es)es.close();showEnd(s)}
     $('start').style.display=s.code&&!s.started&&me===1?'inline-block':'none';
@@ -66,12 +73,21 @@ $('solo').onclick=()=>{
   local=g;show();draw(Turf.view(g));timer=setInterval(()=>{Turf.tick(g);draw(Turf.view(g))},150);
 };
 async function online(u){
-  try{sess=await post(u,{name:$('name').value,diff:$('diff').value,bots:+$('bots').value,code:$('code').value});me=sess.id;show();
+  try{sess=await post(u,{name:$('name').value,diff:$('diff').value,bots:+$('bots').value,code:$('code').value});me=sess.id;$('lobbyBots').value=$('bots').value;show();
     es=new EventSource('events?code='+sess.code+'&key='+sess.key);es.onmessage=e=>draw(JSON.parse(e.data));
   }catch(e){$('err').textContent=e.message||'Cannot reach the server'}
 }
 $('make').onclick=()=>online('create');$('join').onclick=()=>online('join');
-$('start').onclick=()=>post('start',sess);$('quit').onclick=()=>location.reload();
+$('start').onclick=()=>post('start',{...sess,bots:+$('lobbyBots').value});
+$('top').onclick=async()=>{
+  const code=roomCode;if(!code)return;
+  let ok=true;
+  try{await navigator.clipboard.writeText(code)}
+  catch{const t=document.createElement('textarea');t.value=code;document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()} // plain http has no clipboard API
+  const old=$('top').textContent;
+  $('top').textContent=ok?'Copied '+code+' ✓':'Copy failed, code: '+code;
+  setTimeout(()=>{if(roomCode&&/^Cop/.test($('top').textContent))$('top').textContent=old},1500);
+};$('quit').onclick=()=>location.reload();
 function turn(d){if(local)Turf.steer(local.p[0],d);else if(sess)post('input',{...sess,dir:d})}
 let sx,sy;
 addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
