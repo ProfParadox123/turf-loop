@@ -1,7 +1,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),T=require('./public/game.js');
 const rooms={},types={'.html':'text/html','.js':'text/javascript','.json':'application/json','.png':'image/png'};
 const clean=n=>String(n||'Player').replace(/[<>&]/g,'').slice(0,12);
-function join(r,name){const p=T.add(r.g,clean(name),false),key=crypto.randomUUID();r.keys[key]=p;return{code:r.code,key,id:p.id}}
+function join(r,name,color){const p=T.add(r.g,clean(name),false,null,color),key=crypto.randomUUID();r.keys[key]=p;return{code:r.code,key,id:p.id}}
 function send(r){const m='data:'+JSON.stringify({...T.view(r.g),code:r.code,started:r.started})+'\n\n';for(const s of r.subs)s.write(m)}
 http.createServer((req,res)=>{
   const u=new URL(req.url,'http://x'),out=(s,o)=>{res.writeHead(s,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
@@ -12,15 +12,19 @@ http.createServer((req,res)=>{
       if(Object.keys(rooms).length>=50)return out(503,{error:'Server is full'});
       let code;do code=crypto.randomBytes(3).toString('hex').toUpperCase();while(rooms[code]);
       const r=rooms[code]={code,g:T.create(),keys:Object.create(null),subs:new Set(),started:false,bots:[0,1,2,3,4,5].includes(m.bots)?m.bots:3,diff:['easy','medium','hard'].includes(m.diff)?m.diff:'medium',born:Date.now()};
-      return out(200,join(r,m.name));
+      return out(200,join(r,m.name,m.color));
     }
     const r=rooms[String(m.code).toUpperCase()];
     if(!r)return out(404,{error:'No room with that code'});
     if(u.pathname==='/join'){
       if(r.started||r.g.p.length>=6)return out(409,{error:'Room is full or already playing'});
-      const j=join(r,m.name);send(r);return out(200,j);
+      const j=join(r,m.name,m.color);send(r);return out(200,j);
     }
     const p=r.keys[m.key];if(!p)return out(403,{error:'Not in this room'});
+    if(u.pathname==='/profile'&&!r.started){
+      if(m.name!==undefined)p.name=clean(m.name);
+      T.paint(r.g,p,m.color);send(r);
+    }
     if(u.pathname==='/start'&&p.id===1){
       if(!r.started){
         if([0,1,2,3,4,5].includes(m.bots))r.bots=m.bots; // host's choice in the waiting room
