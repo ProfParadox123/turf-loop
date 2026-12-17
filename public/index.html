@@ -7,6 +7,7 @@ body{margin:0;background:#123c46;color:#f2f7f5;font:16px system-ui;text-align:ce
 h1{font-size:44px;margin:32px 0 16px}
 input,select,button{font:inherit;padding:12px;margin:6px;border-radius:8px;border:0;width:min(280px,80vw);box-sizing:border-box}
 button{background:#ffd166;color:#123c46;font-weight:700}
+#score{white-space:pre-line;font-size:13px}
 canvas{width:min(100vw,75vh);height:min(100vw,75vh);background:#1d5663}
 #game{display:none}
 </style>
@@ -33,9 +34,9 @@ function boom(){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=a
   o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.3)}
 const esc=t=>String(t).replace(/[<>&]/g,'');
 function showEnd(s){
-  const r=[...s.p].sort((a,b)=>b.pct-a.pct);
-  $('end').innerHTML='<h1>'+(s.reason==='full'?esc(r[0].name)+' took the whole map!':'Time up')+'</h1>'
-    +r.map((p,i)=>'<p style="color:'+col[p.id]+'">'+(i+1)+'. '+esc(p.name)+' — '+p.pct.toFixed(1)+'%</p>').join('')
+  const r=[...s.p].sort((a,b)=>b.score-a.score||b.pct-a.pct),draw=r[1]&&r[1].score===r[0].score&&r[1].pct===r[0].pct;
+  $('end').innerHTML='<h1>'+(draw?'Draw!':esc(r[0].name)+' wins!')+'</h1><p>'+(s.reason==='full'?'Whole map taken':'Time up')+'</p>'
+    +r.map((p,i)=>'<p style="color:'+col[p.id]+'">'+(i+1)+'. '+esc(p.name)+' — '+p.score.toFixed(1)+' pts<br><small>Land '+p.pct.toFixed(1)+'% · Kills '+p.kills+' · Area killed '+p.area.toFixed(1)+'%</small></p>').join('')
     +'<button onclick="location.reload()">Back to menu</button>';
   $('end').style.display='flex';
 }
@@ -45,7 +46,7 @@ function draw(s){
     if(o){ctx.fillStyle=col[o];ctx.fillRect(x,y,z,z)}
     if(t){ctx.fillStyle=col[t]+'88';ctx.fillRect(x,y,z,z)}}
   for(const p of s.p)if(p.alive){ctx.fillStyle=col[p.id];ctx.strokeStyle=p.id===me?'#fff':'#000';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x*z+z/2,p.y*z+z/2,z*.8,0,7);ctx.fill();ctx.stroke()}
-  $('score').textContent=s.p.map(p=>p.name+' '+p.pct.toFixed(1)+'%').join('   ');
+  $('score').textContent=s.p.map(p=>p.name+': '+p.score.toFixed(1)+' pts ('+p.pct.toFixed(1)+'% land, '+p.kills+' kills, '+p.area.toFixed(1)+'% killed)').join('\n');
   $('top').textContent=s.code&&!s.started?'Invite code: '+s.code+' ('+s.p.length+' joined)':s.over?'Match over':'Time left: '+Math.ceil(s.ticks*.15)+' s';
   if(s.ev&&s.ev.length)boom();
   if(s.over&&!ended){ended=true;clearInterval(timer);if(es)es.close();showEnd(s)}
