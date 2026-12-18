@@ -92,6 +92,15 @@ function think(g,p){
   p.want=d;
 }
 function count(g){const s={};for(const p of g.p)s[p.id]=0;for(const o of g.own)if(o)s[o]++;return s}
+// is there still an empty 5x5 patch where a dead player could come back?
+function canSpawn(g){
+  for(let y=1;y<N-5;y++)for(let x=1;x<N-5;x++){
+    let ok=true;
+    for(let j=0;j<5&&ok;j++)for(let i=0;i<5&&ok;i++){const c=(y+j)*N+x+i;if(g.own[c]||g.trail[c])ok=false}
+    if(ok)return true;
+  }
+  return false;
+}
 function tick(g){
   if(g.over)return;
   g.ev=[];g.ticks--;
@@ -114,6 +123,9 @@ function tick(g){
     else{if(g.trail.includes(p.id))capture(g,p);p.path=[c]}
   }
   for(const p of g.p)if(p.alive&&!g.own.includes(p.id))kill(g,p);
+  // one player left and no room for anyone to return: he takes the whole map and the match ends
+  const alive=g.p.filter(p=>p.alive);
+  if(g.p.length>1&&alive.length===1&&!canSpawn(g)){g.own.fill(alive[0].id);g.trail.fill(0);g.over=true;g.reason='last';return}
   const cnt=count(g);
   if(g.p.some(p=>cnt[p.id]===N*N)){g.over=true;g.reason='full'}
   else if(g.ticks<=0){g.over=true;g.reason='time'}
