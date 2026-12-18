@@ -23,14 +23,14 @@ canvas{width:min(100vw,75vh);height:min(100vw,75vh);background:#1d5663}
 Your colour (solo play)<div id="colors" class="sw"></div>
 <label>Bot difficulty<br><select id="diff"><option>easy</option><option selected>medium</option><option>hard</option></select></label><br>
 <label>Number of bots<br><select id="bots"><option value="0">0 (friends only)</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label><br>
-<label>Match time<br><select id="mins"><option value="1">1 min</option><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option><option value="10">10 min</option></select></label><br>
+<label>Match time (minutes, 1-60)<br><input id="mins" type="number" min="1" max="60" value="3" inputmode="numeric"></label><br>
 <button id="solo">Play with bots</button><br><button id="make">Create friends room</button><br>
 <input id="code" placeholder="Invite code" maxlength="6"><br><button id="join">Join room</button><p id="err"></p></div>
 <div id="game"><p id="top"></p><canvas id="c" width="600" height="600"></canvas><p id="score"></p>
 <div id="me"><input id="myName" placeholder="Your name" maxlength="12"><div id="myColors" class="sw"></div></div>
 <div id="lobby"><label>Bot difficulty<br><select id="lobbyDiff"><option>easy</option><option selected>medium</option><option>hard</option></select></label><br>
 <label>Number of bots<br><select id="lobbyBots"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label><br>
-<label>Match time<br><select id="lobbyMins"><option value="1">1 min</option><option value="2">2 min</option><option value="3" selected>3 min</option><option value="5">5 min</option><option value="10">10 min</option></select></label></div>
+<label>Match time (minutes, 1-60)<br><input id="lobbyMins" type="number" min="1" max="60" value="3" inputmode="numeric"></label></div>
 <button id="ready">Ready</button><button id="start">Start match</button><br><button id="quit">Leave match</button></div>
 <div id="end"></div>
 <script src="game.js"></script>
@@ -44,6 +44,8 @@ swatches('colors',pickColor);pickColor(1);
 swatches('myColors',i=>post('profile',{...sess,color:i}));
 $('myName').onchange=()=>post('profile',{...sess,name:$('myName').value});
 const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j});
+// whole minutes from 1 to 60; anything empty or invalid becomes 3
+function minutes(id){const m=Math.min(60,Math.max(1,Math.round(+$(id).value)||3));$(id).value=m;return m}
 function show(){$('menu').style.display='none';$('game').style.display='block'}
 let ac,ended=false;
 const unlock=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()};
@@ -55,7 +57,7 @@ function boom(){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=a
 const esc=t=>String(t).replace(/[<>&]/g,'');
 function showEnd(s){
   const r=[...s.p].sort((a,b)=>b.score-a.score||b.pct-a.pct),draw=r[1]&&r[1].score===r[0].score&&r[1].pct===r[0].pct;
-  $('end').innerHTML='<h1>'+(draw?'Draw!':esc(r[0].name)+' wins!')+'</h1><p>'+(s.reason==='full'?'Whole map taken':'Time up')+'</p>'
+  $('end').innerHTML='<h1>'+(draw?'Draw!':esc(r[0].name)+' wins!')+'</h1><p>'+({full:'Whole map taken',last:'Last player standing'}[s.reason]||'Time up')+'</p>'
     +r.map((p,i)=>'<p style="color:'+col[p.color]+'">'+(i+1)+'. '+esc(p.name)+' — '+p.score.toFixed(1)+' pts<br><small>Land '+p.pct.toFixed(1)+'% · Kills '+p.kills+' · Area killed '+p.area.toFixed(1)+'%</small></p>').join('')
     +'<button onclick="location.reload()">Back to menu</button>';
   $('end').style.display='flex';
@@ -94,7 +96,7 @@ function draw(s){
 }
 $('solo').onclick=()=>{
   const bots=+$('bots').value;if(!bots){$('err').textContent='Pick at least 1 bot to play solo';return}
-  const g=Turf.create();g.ticks=+$('mins').value*400;me=1; // 400 ticks of 150 ms = 1 min
+  const g=Turf.create();g.ticks=minutes('mins')*400;me=1; // 400 ticks of 150 ms = 1 min
   Turf.add(g,$('name').value||'You',false,null,color);
   for(let i=1;i<=bots;i++)Turf.add(g,'Bot '+i,true,$('diff').value);
   local=g;show();draw(Turf.view(g));timer=setInterval(()=>{Turf.tick(g);draw(Turf.view(g))},150);
@@ -106,7 +108,7 @@ async function online(u){
 }
 $('make').onclick=()=>online('create');$('join').onclick=()=>online('join');
 $('ready').onclick=()=>post('profile',{...sess,ready:!isReady});
-$('start').onclick=()=>post('start',{...sess,bots:+$('lobbyBots').value,diff:$('lobbyDiff').value,mins:+$('lobbyMins').value});
+$('start').onclick=()=>post('start',{...sess,bots:+$('lobbyBots').value,diff:$('lobbyDiff').value,mins:minutes('lobbyMins')});
 $('top').onclick=async()=>{
   const code=roomCode;if(!code)return;
   let ok=true;
