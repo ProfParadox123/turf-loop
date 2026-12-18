@@ -35,8 +35,8 @@ http.createServer((req,res)=>{
         if(waiting(r))return out(409,{error:'Not everyone is ready'});
         if([0,1,2,3,4,5].includes(m.bots))r.bots=m.bots; // host's choice in the waiting room
         if(['easy','medium','hard'].includes(m.diff))r.diff=m.diff;
-        if([1,2,3,5,10].includes(m.mins))r.g.ticks=m.mins*400; // 400 ticks of 150 ms = 1 min
-        r.born=Date.now(); // the 15 min room limit counts from the start of the match
+        if(Number.isInteger(m.mins)&&m.mins>=1&&m.mins<=60){r.g.ticks=m.mins*400;r.ttl=(m.mins+5)*60000} // 400 ticks of 150 ms = 1 min; room outlives the match
+        r.born=Date.now(); // room limit counts from the start of the match
         const h=r.g.p.length,n=Math.min(6-h,h<2?Math.max(1,r.bots):r.bots); // never above 6, never a match of 1
         for(let i=1;i<=n;i++)T.add(r.g,'Bot '+i,true,r.diff);
         r.started=true;
@@ -55,5 +55,5 @@ http.createServer((req,res)=>{
   fs.readFile(f,(e,d)=>{if(e)return out(404,{});res.writeHead(200,{'Content-Type':types[path.extname(f)]||'text/plain'});res.end(d)});
 }).listen(process.env.PORT||3000);
 setInterval(()=>{for(const c in rooms){const r=rooms[c];
-  if((!r.subs.size&&Date.now()-r.born>60000)||Date.now()-r.born>9e5){delete rooms[c];continue}
-  if(r.started&&r.g.ticks>0){T.tick(r.g);send(r)}}},150);
+  if((!r.subs.size&&Date.now()-r.born>60000)||Date.now()-r.born>(r.ttl||9e5)){delete rooms[c];continue}
+  if(r.started&&!r.g.over){T.tick(r.g);send(r)}}},150);
